@@ -640,14 +640,11 @@ public class ARSessionController : MonoBehaviour
         _selectionIndicator = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         _selectionIndicator.name = "SelectionIndicator";
 
-        // Hapus collider agar tidak mengganggu raycast
         var col = _selectionIndicator.GetComponent<Collider>();
         if (col != null) Destroy(col);
 
-        // Buat sangat tipis (flat disc)
         _selectionIndicator.transform.localScale = new Vector3(0.1f, 0.002f, 0.1f);
 
-        // Material semi-transparan kuning/emas
         var renderer = _selectionIndicator.GetComponent<Renderer>();
         var mat = new Material(Shader.Find("Sprites/Default"));
         mat.color = new Color(1f, 0.8f, 0f, 0.4f);
@@ -666,7 +663,6 @@ public class ARSessionController : MonoBehaviour
             return;
         }
 
-        // Hitung bounds dari seluruh renderer di objek terpilih
         var allRenderers = _currentSelectedObject.GetComponentsInChildren<Renderer>();
         var renderers = System.Array.FindAll(allRenderers, r => r.enabled);
         if (renderers.Length == 0)
@@ -681,24 +677,22 @@ public class ARSessionController : MonoBehaviour
             bounds.Encapsulate(renderers[i].bounds);
         }
 
-        // 1. Skala cincin kuning (ambil dimensi terbesar dari objek)
-        float diameter = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z)) * 1.1f;
-        _selectionIndicator.transform.localScale = new Vector3(diameter, 0.002f, diameter);
+        bool isWall = _objectOnWallMap.TryGetValue(_currentSelectedObject, out bool onW) && onW;
+        float diameter = isWall
+            ? Mathf.Max(bounds.size.x, bounds.size.y) * 1.1f
+            : Mathf.Max(bounds.size.x, bounds.size.z) * 1.1f;
 
-        // 2. Periksa apakah objek ada di dinding
+        _selectionIndicator.transform.localScale = new Vector3(diameter, 0.002f, diameter);
         if (_objectOnWallMap.TryGetValue(_currentSelectedObject, out bool onWall) && onWall)
         {
             if (_objectWallNormalMap.TryGetValue(_currentSelectedObject, out Vector3 wallNormal))
             {
-                // Putar cincin agar pipih menempel di dinding
                 _selectionIndicator.transform.up = wallNormal;
-                // Posisikan di titik origin objek (ditambah sedikit jarak agar tidak tenggelam di dinding)
                 _selectionIndicator.transform.position = _currentSelectedObject.transform.position + (wallNormal * 0.005f);
             }
         }
         else
         {
-            // 3. Logika default untuk lantai (cincin horizontal di bawah kaki objek)
             _selectionIndicator.transform.up = Vector3.up;
             _selectionIndicator.transform.position = new Vector3(bounds.center.x, bounds.min.y + 0.005f, bounds.center.z);
         }
@@ -727,28 +721,30 @@ public class ARSessionController : MonoBehaviour
                 {
                     Debug.Log($"[ARSession] Raycast HIT: {hit.collider.gameObject.name}, parent: {hit.collider.transform.parent?.name}");
 
-                    // Cari objek parent root di bawah Spawner
-                    Transform target = hit.collider.transform;
-                    bool isFurniture = false;
+                    // Cari root objek furnitur yang terdaftar
+                    Transform curr = hit.collider.transform;
+                    GameObject selectedFurniture = null;
 
-                    while (target.parent != null)
+                    while (curr != null)
                     {
-                        if (target.parent.name == "Object Spawner" || target.parent.GetComponent<ObjectSpawner>() != null)
+                        if (_objectPlacementTypeMap.ContainsKey(curr.gameObject))
                         {
-                            isFurniture = true;
+                            selectedFurniture = curr.gameObject;
                             break;
                         }
-                        target = target.parent;
+                        curr = curr.parent;
                     }
 
-                    if (isFurniture)
+                    if (selectedFurniture != null)
                     {
-                        _currentSelectedObject = target.gameObject;
+                        _currentSelectedObject = selectedFurniture;
                         if (interactionPanel != null)
                             interactionPanel.SetActive(_isControlPanelVisible);
 
                         if (_objectSpawner != null)
                             _objectSpawner.enabled = false;
+                        if (_spawnTrigger != null)
+                            _spawnTrigger.enabled = false;
 
                         Debug.Log($"[ARSession] Objek terpilih: {_currentSelectedObject.name}");
                     }
@@ -760,6 +756,8 @@ public class ARSessionController : MonoBehaviour
 
                         if (_objectSpawner != null)
                             _objectSpawner.enabled = true;
+                        if (_spawnTrigger != null)
+                            _spawnTrigger.enabled = true;
 
                         Debug.Log("[ARSession] Raycast MISS - Klik pada lantai/AR Plane");
                     }
@@ -772,6 +770,8 @@ public class ARSessionController : MonoBehaviour
 
                     if (_objectSpawner != null)
                         _objectSpawner.enabled = true;
+                    if (_spawnTrigger != null)
+                        _spawnTrigger.enabled = true;
 
                     Debug.Log("[ARSession] Raycast MISS - tidak mengenai collider apapun");
                 }
@@ -916,6 +916,14 @@ public class ARSessionController : MonoBehaviour
                 _currentSelectedObject.transform.position += moveDirection.normalized * (moveSpeed * Time.deltaTime);
             }
         }
+        else
+        {
+            if (_cachedRb != null)
+            {
+                _cachedRb.linearVelocity = Vector3.zero;
+                _cachedRb.angularVelocity = Vector3.zero;
+            }
+        }
 
         // 3. Tangani Rotasi Objek (Rotate)
         if (_isRotatingRight || _isRotatingLeft)
@@ -1033,38 +1041,53 @@ public class ARSessionController : MonoBehaviour
 
     private void AddBoxColliderToModel(GameObject spawnedObject, GameObject glbContainer)
     {
-        // Hapus BoxCollider lama di parent saja (jika ada), jangan sentuh collider child
-        var existingBox = spawnedObject.GetComponent<BoxCollider>();
-        if (existingBox != null)
-            Destroy(existingBox);
+        var oldColliders = spawnedObject.GetComponentsInChildren<Collider>();
+        foreach (var col in oldColliders)
+        {
+            if (col.transform.IsChildOf(glbContainer.transform)) continue;
+            Destroy(col);
+        }
 
-        // FIX: Simpan rotasi asli dan reset sementara agar kalkulasi bounds (hitbox) tidak membesar
         Quaternion originalRot = spawnedObject.transform.rotation;
         spawnedObject.transform.rotation = Quaternion.identity;
 
-        Bounds bounds = new Bounds(glbContainer.transform.position, Vector3.zero);
+        Bounds bounds = default;
         var glbRenderers = glbContainer.GetComponentsInChildren<Renderer>();
         bool hasBounds = false;
         foreach (var r in glbRenderers)
         {
             if (r.bounds.size == Vector3.zero) continue;
 
-            if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-            else bounds.Encapsulate(r.bounds);
+            if (!hasBounds)
+            {
+                bounds = r.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                bounds.Encapsulate(r.bounds);
+            }
         }
 
         if (hasBounds)
         {
             var box = spawnedObject.AddComponent<BoxCollider>();
-            Vector3 localCenter = spawnedObject.transform.InverseTransformPoint(bounds.center);
-            Vector3 localSize = spawnedObject.transform.InverseTransformVector(bounds.size);
-            box.center = localCenter;
-            box.size = new Vector3(Mathf.Abs(localSize.x), Mathf.Abs(localSize.y), Mathf.Abs(localSize.z));
+            box.center = spawnedObject.transform.InverseTransformPoint(bounds.center);
+            Vector3 rawSize = spawnedObject.transform.InverseTransformVector(bounds.size);
+            box.size = new Vector3(Mathf.Abs(rawSize.x), Mathf.Abs(rawSize.y), Mathf.Abs(rawSize.z));
 
             var rb = spawnedObject.GetComponent<Rigidbody>();
             if (rb == null) rb = spawnedObject.AddComponent<Rigidbody>();
             rb.useGravity = false;
-            rb.isKinematic = true;
+            rb.isKinematic = false;
+            rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            rb.linearDamping = 20f;
+            rb.angularDamping = 20f;
+
+            bool isOnWall = _objectOnWallMap.TryGetValue(spawnedObject, out bool onWall) && onWall;
+            rb.constraints = isOnWall
+                ? RigidbodyConstraints.FreezeRotation
+                : RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
         }
 
         spawnedObject.transform.rotation = originalRot;

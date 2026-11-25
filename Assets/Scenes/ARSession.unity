@@ -2517,6 +2517,7 @@ MonoBehaviour:
   btnToggleOcclusion: {fileID: 123670940}
   btnToggleControlPanel: {fileID: 1288533525}
   txtOcclusionStatus: {fileID: 0}
+  txtDistanceMonitor: {fileID: 0}
 --- !u!1 &1461600359
 GameObject:
   m_ObjectHideFlags: 0

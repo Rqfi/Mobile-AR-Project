@@ -20,9 +20,14 @@ public class DetailFurniturScreen : MonoBehaviour
     private Light _viewerLight;
     private RenderTexture _renderTexture;
 
-    // Status Rotasi
+    // Status Rotasi & Zoom
     private bool _isDragging = false;
     private Vector2 _lastPointerPos;
+    private float _minFov = 20f;
+    private float _maxFov = 65f;
+    private float _initialPinchDistance;
+    private float _initialFov;
+    private readonly System.Collections.Generic.Dictionary<int, Vector2> _activePointers = new System.Collections.Generic.Dictionary<int, Vector2>();
 
     private void OnEnable()
     {
@@ -156,7 +161,7 @@ public class DetailFurniturScreen : MonoBehaviour
                 _spawnedModel.transform.SetParent(_viewerContainer.transform, false);
                 _spawnedModel.transform.localPosition = Vector3.zero;
 
-                _spawnedModel.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                _spawnedModel.transform.localRotation = Quaternion.Euler(15f, 210f, 0f);
 
                 float finalScale = item.scale > 0 ? item.scale : 1f;
                 _spawnedModel.transform.localScale = Vector3.one * finalScale;
@@ -258,32 +263,80 @@ public class DetailFurniturScreen : MonoBehaviour
 
         _heroContainer.pickingMode = PickingMode.Position;
 
+        _heroContainer.RegisterCallback<WheelEvent>(evt =>
+        {
+            if (_viewerCamera == null) return;
+
+            // Mengubah FOV berdasarkan arah putaran scroll mouse
+            _viewerCamera.fieldOfView = Mathf.Clamp(_viewerCamera.fieldOfView + evt.delta.y * 2f, _minFov, _maxFov);
+            evt.StopPropagation();
+        });
+
         _heroContainer.RegisterCallback<PointerDownEvent>(evt =>
         {
-            _isDragging = true;
-            _lastPointerPos = (Vector2)evt.position;
+            _activePointers[evt.pointerId] = (Vector2)evt.position;
             _heroContainer.CapturePointer(evt.pointerId);
+
+            if (_activePointers.Count == 1)
+            {
+                _isDragging = true;
+                _lastPointerPos = (Vector2)evt.position;
+            }
+            else if (_activePointers.Count == 2)
+            {
+                _isDragging = false;
+                var positions = new System.Collections.Generic.List<Vector2>(_activePointers.Values);
+                _initialPinchDistance = Vector2.Distance(positions[0], positions[1]);
+                _initialFov = _viewerCamera != null ? _viewerCamera.fieldOfView : 45f;
+            }
             evt.StopPropagation();
         });
 
         _heroContainer.RegisterCallback<PointerMoveEvent>(evt =>
         {
-            if (!_isDragging || _spawnedModel == null) return;
+            if (!_activePointers.ContainsKey(evt.pointerId)) return;
+            _activePointers[evt.pointerId] = (Vector2)evt.position;
 
-            Vector2 currentPos = (Vector2)evt.position;
-            Vector2 delta = currentPos - _lastPointerPos;
-            _lastPointerPos = currentPos;
+            if (_activePointers.Count == 2 && _viewerCamera != null)
+            {
+                var positions = new System.Collections.Generic.List<Vector2>(_activePointers.Values);
+                float currentDistance = Vector2.Distance(positions[0], positions[1]);
+                if (_initialPinchDistance > 10f)
+                {
+                    float factor = _initialPinchDistance / currentDistance;
+                    _viewerCamera.fieldOfView = Mathf.Clamp(_initialFov * factor, _minFov, _maxFov);
+                }
+            }
+            else if (_activePointers.Count == 1 && _isDragging && _spawnedModel != null)
+            {
+                Vector2 currentPos = (Vector2)evt.position;
+                Vector2 delta = currentPos - _lastPointerPos;
+                _lastPointerPos = currentPos;
 
-            _spawnedModel.transform.Rotate(Vector3.up, -delta.x * 0.5f, Space.World);
-            _spawnedModel.transform.Rotate(Vector3.right, delta.y * 0.5f, Space.Self);
+                _spawnedModel.transform.Rotate(Vector3.up, -delta.x * 0.5f, Space.World);
+                _spawnedModel.transform.Rotate(Vector3.right, delta.y * 0.5f, Space.Self);
+            }
             evt.StopPropagation();
         });
 
         _heroContainer.RegisterCallback<PointerUpEvent>(evt =>
         {
-            _isDragging = false;
+            _activePointers.Remove(evt.pointerId);
             if (_heroContainer.HasPointerCapture(evt.pointerId))
                 _heroContainer.ReleasePointer(evt.pointerId);
+
+            if (_activePointers.Count == 1)
+            {
+                foreach (var pos in _activePointers.Values)
+                {
+                    _lastPointerPos = pos;
+                    _isDragging = true;
+                }
+            }
+            else
+            {
+                _isDragging = false;
+            }
             evt.StopPropagation();
         });
     }
@@ -312,6 +365,7 @@ public class DetailFurniturScreen : MonoBehaviour
         _viewerCamera = null;
         _viewerLight = null;
         _isDragging = false;
+        _activePointers.Clear();
     }
 
     private void OnBtnARClick()
