@@ -46,6 +46,10 @@ public class ARSessionController : MonoBehaviour
     [Header("Testing & Debug UI")]
     [SerializeField] private Button btnToggleOcclusion;
     [SerializeField] private Button btnToggleControlPanel;
+    [SerializeField] private Button btnLock;
+    [SerializeField] private UnityEngine.UI.Image lockIcon;
+    [SerializeField] private Sprite iconLockOn;
+    [SerializeField] private Sprite iconLockOff;
     [SerializeField] private Text txtOcclusionStatus;
     [SerializeField] private Text txtDistanceMonitor;
     private ARRaycastManager _raycastManager;
@@ -54,6 +58,7 @@ public class ARSessionController : MonoBehaviour
     private GameObject _currentSelectedObject;
     private Rigidbody _cachedRb;
     private GameObject _selectionIndicator;
+    private readonly System.Collections.Generic.HashSet<GameObject> _lockedObjects = new System.Collections.Generic.HashSet<GameObject>();
     private float _raycastTimer = 0f;
     private float _raycastInterval = 0.06f;
 
@@ -289,6 +294,7 @@ public class ARSessionController : MonoBehaviour
         if (_spawnTrigger != null)
         {
             _spawnTrigger.planeSpawnTriggered += SetPendingSpawnPlane;
+            _spawnTrigger.objectSurfaceSpawnTriggered += SetPendingSpawnOnObject;
         }
 
         // FIX: Paksa ARPlaneManager untuk mendeteksi dinding vertikal (berjaga-jaga jika ter-reset)
@@ -302,6 +308,11 @@ public class ARSessionController : MonoBehaviour
         if (btnDelete != null)
         {
             btnDelete.onClick.AddListener(DeleteSelectedObject);
+        }
+
+        if (btnLock != null)
+        {
+            btnLock.onClick.AddListener(ToggleLockSelectedObject);
         }
 
         // Hubungkan hold event untuk tombol navigasi & rotasi
@@ -349,6 +360,7 @@ public class ARSessionController : MonoBehaviour
         if (_spawnTrigger != null)
         {
             _spawnTrigger.planeSpawnTriggered -= SetPendingSpawnPlane;
+            _spawnTrigger.objectSurfaceSpawnTriggered -= SetPendingSpawnOnObject;
         }
     }
 
@@ -359,20 +371,33 @@ public class ARSessionController : MonoBehaviour
     new System.Collections.Generic.Dictionary<GameObject, PlacementType>();
 
     private ARPlane _pendingSpawnPlane;
+    private bool _pendingSpawnOnObject = false;
+    private bool _isReadyToSpawnFromCatalog = false;
 
     public void SetPendingSpawnPlane(ARPlane plane)
     {
         _pendingSpawnPlane = plane;
+        _pendingSpawnOnObject = false;
         Debug.Log($"[ARSession] Spawn plane diterima: {plane.alignment}");
+    }
+
+    public void SetPendingSpawnOnObject()
+    {
+        _pendingSpawnPlane = null;
+        _pendingSpawnOnObject = true;
+        Debug.Log("[ARSession] Spawn di atas objek virtual terdeteksi.");
     }
 
     private void OnObjectSpawned(GameObject spawnedObject)
     {
         _currentSelectedObject = spawnedObject;
+        _isReadyToSpawnFromCatalog = false;
 
         // Tampilkan panel kontrol
         if (interactionPanel != null)
             interactionPanel.SetActive(true);
+
+        UpdateLockUI();
 
         string selectedId = AppState.SelectedFurnitureId;
         if (string.IsNullOrEmpty(selectedId))
@@ -389,14 +414,18 @@ public class ARSessionController : MonoBehaviour
         }
 
         ARPlane spawnPlane = _pendingSpawnPlane;
+        bool spawnOnObject = _pendingSpawnOnObject;
         _pendingSpawnPlane = null;
+        _pendingSpawnOnObject = false;
 
-        if (spawnPlane == null ||
-            !IsPlacementAllowed(item.placementType, spawnPlane.alignment))
+        bool isAllowedOnPlane = spawnPlane != null && IsPlacementAllowed(item.placementType, spawnPlane.alignment);
+        bool isAllowedOnObject = spawnOnObject && item.placementType == PlacementType.Flat;
+
+        if (!isAllowedOnPlane && !isAllowedOnObject)
         {
-            string surfaceName = spawnPlane == null
-                ? "permukaan tidak diketahui"
-                : spawnPlane.alignment.ToString();
+            string surfaceName = spawnOnObject
+                ? "atas objek lain"
+                : (spawnPlane == null ? "permukaan tidak diketahui" : spawnPlane.alignment.ToString());
 
             Debug.LogWarning(
                 $"[ARSession] {item.name} ({item.placementType}) tidak dapat ditempatkan pada {surfaceName}.");
@@ -414,7 +443,7 @@ public class ARSessionController : MonoBehaviour
             return;
         }
 
-        bool isOnWallFromPlane = spawnPlane.alignment == UnityEngine.XR.ARSubsystems.PlaneAlignment.Vertical;
+        bool isOnWallFromPlane = spawnPlane != null && spawnPlane.alignment == UnityEngine.XR.ARSubsystems.PlaneAlignment.Vertical;
 
         _objectOnWallMap[spawnedObject] = isOnWallFromPlane;
 
@@ -623,14 +652,72 @@ public class ARSessionController : MonoBehaviour
 
     private void DeleteSelectedObject()
     {
-        if (_currentSelectedObject != null)
+        if (_currentSelectedObject != null && !IsObjectLocked(_currentSelectedObject))
         {
+            _lockedObjects.Remove(_currentSelectedObject);
             Destroy(_currentSelectedObject);
             _currentSelectedObject = null;
 
             if (interactionPanel != null)
                 interactionPanel.SetActive(false);
         }
+    }
+
+    private bool IsObjectLocked(GameObject obj)
+    {
+        return obj != null && _lockedObjects.Contains(obj);
+    }
+
+    private void ToggleLockSelectedObject()
+    {
+        if (_currentSelectedObject == null) return;
+
+        bool isNowLocked;
+        if (_lockedObjects.Contains(_currentSelectedObject))
+        {
+            _lockedObjects.Remove(_currentSelectedObject);
+            isNowLocked = false;
+        }
+        else
+        {
+            _lockedObjects.Add(_currentSelectedObject);
+            isNowLocked = true;
+        }
+
+        var rb = _currentSelectedObject.GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.isKinematic = isNowLocked;
+        }
+
+        UpdateLockUI();
+    }
+
+    private void UpdateLockUI()
+    {
+        bool isLocked = IsObjectLocked(_currentSelectedObject);
+
+        if (lockIcon != null)
+        {
+            lockIcon.sprite = isLocked ? iconLockOn : iconLockOff;
+        }
+
+        if (btnLock != null)
+        {
+            Image bgImage = btnLock.GetComponent<Image>();
+            if (bgImage != null)
+            {
+                bgImage.color = isLocked ? new Color(1f, 0.35f, 0.35f, 1f) : new Color(0.25f, 0.25f, 0.25f, 0.8f);
+            }
+        }
+
+        if (btnDelete != null) btnDelete.interactable = !isLocked;
+        if (btnRotateLeft != null) btnRotateLeft.interactable = !isLocked;
+        if (btnRotateRight != null) btnRotateRight.interactable = !isLocked;
+        if (btnMoveUp != null) btnMoveUp.interactable = !isLocked;
+        if (btnMoveDown != null) btnMoveDown.interactable = !isLocked;
+        if (btnMoveLeft != null) btnMoveLeft.interactable = !isLocked;
+        if (btnMoveRight != null) btnMoveRight.interactable = !isLocked;
     }
 
     private void CreateSelectionIndicator()
@@ -697,6 +784,14 @@ public class ARSessionController : MonoBehaviour
             _selectionIndicator.transform.position = new Vector3(bounds.center.x, bounds.min.y + 0.005f, bounds.center.z);
         }
 
+        var indicatorRenderer = _selectionIndicator.GetComponent<Renderer>();
+        if (indicatorRenderer != null && indicatorRenderer.material != null)
+        {
+            indicatorRenderer.material.color = IsObjectLocked(_currentSelectedObject)
+                ? new Color(1f, 0.2f, 0.2f, 0.4f)
+                : new Color(1f, 0.8f, 0f, 0.4f);
+        }
+
         _selectionIndicator.SetActive(true);
     }
 
@@ -735,11 +830,18 @@ public class ARSessionController : MonoBehaviour
                         curr = curr.parent;
                     }
 
+                    if (_isReadyToSpawnFromCatalog && hit.normal.y > 0.7f)
+                    {
+                        selectedFurniture = null;
+                    }
+
                     if (selectedFurniture != null)
                     {
                         _currentSelectedObject = selectedFurniture;
                         if (interactionPanel != null)
                             interactionPanel.SetActive(_isControlPanelVisible);
+
+                        UpdateLockUI();
 
                         if (_objectSpawner != null)
                             _objectSpawner.enabled = false;
@@ -792,6 +894,9 @@ public class ARSessionController : MonoBehaviour
                 interactionPanel.SetActive(false);
             return;
         }
+
+        if (IsObjectLocked(_currentSelectedObject))
+            return;
 
         var activeTouches = UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches;
 
@@ -1153,6 +1258,16 @@ public class ARSessionController : MonoBehaviour
     private void OnCatalogItemClicked(FurnitureItem item)
     {
         AppState.SelectedFurnitureId = item.id;
+        _isReadyToSpawnFromCatalog = true;
+        _currentSelectedObject = null;
+
+        if (interactionPanel != null)
+            interactionPanel.SetActive(false);
+        if (_objectSpawner != null)
+            _objectSpawner.enabled = true;
+        if (_spawnTrigger != null)
+            _spawnTrigger.enabled = true;
+
         Debug.Log($"[ARSession] Objek Aktif Diganti: {item.name}");
 
         ToggleCatalog();

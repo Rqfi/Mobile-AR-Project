@@ -116,6 +116,7 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.ARStarterAssets
         UnityEvent<Vector3, Vector3> m_ObjectSpawnTriggered = new UnityEvent<Vector3, Vector3>();
 
         public event Action<ARPlane> planeSpawnTriggered;
+        public event Action objectSurfaceSpawnTriggered;
 
         bool m_AttemptSpawn;
         bool m_EverHadSelection;
@@ -166,18 +167,31 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.ARStarterAssets
                     return;
 
                 // Don't spawn the object if the tap was over screen space UI.
-                var isPointerOverUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(-1);
-                if (!isPointerOverUI && m_ARInteractor.TryGetCurrentARRaycastHit(out var arRaycastHit))
+                                var isPointerOverUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(-1);
+                if (!isPointerOverUI)
                 {
-                    if (!(arRaycastHit.trackable is ARPlane arPlane))
+                    var rayOrigin = m_ARInteractor.rayOriginTransform;
+                    if (Physics.Raycast(rayOrigin.position, rayOrigin.forward, out var physicsHit, 20f) &&
+                        physicsHit.collider.GetComponentInParent<ARPlane>() == null &&
+                        physicsHit.normal.y > 0.7f)
+                    {
+                        objectSurfaceSpawnTriggered?.Invoke();
+                        m_ObjectSpawnTriggered.Invoke(physicsHit.point, physicsHit.normal);
                         return;
+                    }
 
-                    if (m_RequireHorizontalUpSurface && arPlane.alignment != PlaneAlignment.HorizontalUp)
-                        return;
+                    if (m_ARInteractor.TryGetCurrentARRaycastHit(out var arRaycastHit))
+                    {
+                        if (!(arRaycastHit.trackable is ARPlane arPlane))
+                            return;
 
-                    planeSpawnTriggered?.Invoke(arPlane);
+                        if (m_RequireHorizontalUpSurface && arPlane.alignment != PlaneAlignment.HorizontalUp)
+                            return;
 
-                    m_ObjectSpawnTriggered.Invoke(arRaycastHit.pose.position, arPlane.normal);
+                        planeSpawnTriggered?.Invoke(arPlane);
+
+                        m_ObjectSpawnTriggered.Invoke(arRaycastHit.pose.position, arPlane.normal);
+                    }
                 }
 
                 return;
