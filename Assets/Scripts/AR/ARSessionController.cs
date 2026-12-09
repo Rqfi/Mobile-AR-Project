@@ -187,27 +187,46 @@ public class ARSessionController : MonoBehaviour
 #if UNITY_ANDROID && !UNITY_EDITOR
         try
         {
-            // Simpan dulu ke temp path
-            string tempPath = Path.Combine(
-                Application.temporaryCachePath, filename);
-            File.WriteAllBytes(tempPath, imageData);
+            using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+            using var version = new AndroidJavaClass("android.os.Build$VERSION");
+            int sdkInt = version.GetStatic<int>("SDK_INT");
 
-            // Scan file agar muncul di galeri
-            using var mediaScannerConnection = new AndroidJavaClass(
-                "android.media.MediaScannerConnection");
-            using var unityPlayer = new AndroidJavaClass(
-                "com.unity3d.player.UnityPlayer");
-            using var activity = unityPlayer.GetStatic<AndroidJavaObject>(
-                "currentActivity");
+            if (sdkInt >= 29)
+            {
+                using var values = new AndroidJavaObject("android.content.ContentValues");
+                values.Call("put", "_display_name", filename);
+                values.Call("put", "mime_type", "image/png");
+                values.Call("put", "relative_path", "Pictures/MARProject");
 
-            mediaScannerConnection.CallStatic(
-                "scanFile",
-                activity,
-                new string[] { tempPath },
-                null,
-                null);
+                using var resolver = activity.Call<AndroidJavaObject>("getContentResolver");
+                using var mediaStoreImages = new AndroidJavaClass("android.provider.MediaStore$Images$Media");
+                using var externalUri = mediaStoreImages.GetStatic<AndroidJavaObject>("EXTERNAL_CONTENT_URI");
+                using var imageUri = resolver.Call<AndroidJavaObject>("insert", externalUri, values);
 
-            Debug.Log($"[Gallery] Disimpan ke galeri: {tempPath}");
+                if (imageUri != null)
+                {
+                    using var stream = resolver.Call<AndroidJavaObject>("openOutputStream", imageUri);
+                    stream.Call("write", imageData);
+                    stream.Call("flush");
+                    stream.Call("close");
+                    Debug.Log($"[Gallery] Disimpan ke MediaStore: {filename}");
+                }
+            }
+            else
+            {
+                using var env = new AndroidJavaClass("android.os.Environment");
+                using var picturesDir = env.CallStatic<AndroidJavaObject>("getExternalStoragePublicDirectory", "Pictures");
+                string targetDir = Path.Combine(picturesDir.Call<string>("getAbsolutePath"), "MARProject");
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+                string targetPath = Path.Combine(targetDir, filename);
+                File.WriteAllBytes(targetPath, imageData);
+
+                using var mediaScannerConnection = new AndroidJavaClass("android.media.MediaScannerConnection");
+                mediaScannerConnection.CallStatic("scanFile", activity, new string[] { targetPath }, null, null);
+                Debug.Log($"[Gallery] Disimpan ke galeri: {targetPath}");
+            }
         }
         catch (Exception e)
         {
@@ -271,6 +290,18 @@ public class ARSessionController : MonoBehaviour
         }
 
         Debug.Log($"[ARSession] Katalog AR {(_isCatalogOpen ? "Dibuka" : "Ditutup")}");
+    }
+
+    private void OnEnable()
+    {
+        if (!UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.enabled)
+            UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Enable();
+    }
+
+    private void OnDisable()
+    {
+        if (UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.enabled)
+            UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Disable();
     }
 
     private void Start()

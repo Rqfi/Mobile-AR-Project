@@ -11,6 +11,8 @@ public class FirebaseManager : MonoBehaviour
     public static FirebaseManager Instance { get; private set; }
 
     public bool IsReady { get; private set; } = false;
+    public bool IsInitFailed { get; private set; } = false;
+    public string InitError { get; private set; } = "";
 
     private FirebaseAuth _auth;
     private FirebaseFirestore _db;
@@ -36,13 +38,17 @@ public class FirebaseManager : MonoBehaviour
 
     private async void InitializeFirebase()
     {
+        IsInitFailed = false;
+        InitError = "";
         try
         {
             var dependencyStatus = await FirebaseApp.CheckAndFixDependenciesAsync();
 
             if (dependencyStatus != DependencyStatus.Available)
             {
-                Debug.LogError($"[Firebase] Dependency error: {dependencyStatus}");
+                IsInitFailed = true;
+                InitError = $"Dependency error: {dependencyStatus}";
+                Debug.LogError($"[Firebase] {InitError}");
                 return;
             }
 
@@ -56,6 +62,8 @@ public class FirebaseManager : MonoBehaviour
         }
         catch (Exception e)
         {
+            IsInitFailed = true;
+            InitError = e.Message;
             Debug.LogError($"[Firebase] Init failed: {e.Message}");
         }
     }
@@ -74,6 +82,14 @@ public class FirebaseManager : MonoBehaviour
     }
 
     // ── Reference Helpers ──────────────────────────────
+    private bool EnsureReady(string caller)
+    {
+        if (IsReady && _db != null && !string.IsNullOrEmpty(_userId))
+            return true;
+
+        Debug.LogWarning($"[Firebase] {caller} dibatalkan: Firebase belum siap. {(IsInitFailed ? InitError : "")}");
+        return false;
+    }
 
     private CollectionReference ProjectsRef() =>
         _db.Collection("users").Document(_userId).Collection("projects");
@@ -85,6 +101,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task<List<ProyekData>> GetAllProyekAsync()
     {
+        if (!EnsureReady(nameof(GetAllProyekAsync))) return new List<ProyekData>();
         var result = new List<ProyekData>();
         try
         {
@@ -117,6 +134,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task<string> GetOrCreateProyekAsync(string nama)
     {
+        if (!EnsureReady(nameof(GetOrCreateProyekAsync))) return null;
         try
         {
             var snapshot = await ProjectsRef()
@@ -154,6 +172,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task DeleteProyekAsync(string projectId)
     {
+        if (!EnsureReady(nameof(DeleteProyekAsync))) return;
         try
         {
             var screenshots = await ScreenshotsRef(projectId).GetSnapshotAsync();
@@ -177,6 +196,7 @@ public class FirebaseManager : MonoBehaviour
     string catatan,
     string localPath)
     {
+        if (!EnsureReady(nameof(AddScreenshotAsync))) return;
         try
         {
             var data = new Dictionary<string, object>
@@ -213,6 +233,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task<List<ScreenshotData>> GetScreenshotsAsync(string projectId)
     {
+        if (!EnsureReady(nameof(GetScreenshotsAsync))) return new List<ScreenshotData>();
         var result = new List<ScreenshotData>();
         try
         {
@@ -241,6 +262,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task DeleteScreenshotAsync(string projectId, string screenshotId)
     {
+        if (!EnsureReady(nameof(DeleteScreenshotAsync))) return;
         try
         {
             await ScreenshotsRef(projectId)
@@ -257,6 +279,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task<ProyekData> GetProyekByIdAsync(string projectId)
     {
+        if (!EnsureReady(nameof(GetProyekByIdAsync))) return null;
         try
         {
             var doc = await ProjectsRef()
@@ -287,6 +310,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task UpdateProyekNamaAsync(string projectId, string namaBaru)
     {
+        if (!EnsureReady(nameof(UpdateProyekNamaAsync))) throw new InvalidOperationException("Firebase belum siap.");
         try
         {
             await ProjectsRef().Document(projectId).UpdateAsync(
@@ -306,6 +330,7 @@ public class FirebaseManager : MonoBehaviour
 
     public async Task<List<FurnitureItem>> GetKatalogAsync()
     {
+        if (!EnsureReady(nameof(GetKatalogAsync))) return new List<FurnitureItem>();
         var result = new List<FurnitureItem>();
         try
         {

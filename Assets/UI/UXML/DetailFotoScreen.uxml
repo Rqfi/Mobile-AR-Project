@@ -32,6 +32,10 @@
                     style="color: #737373; font-size: 20px;" />
                 <ui:Label name="label-tanggal-foto" text="Waktu Foto" class="text-body"
                     style="margin-top: 4px; margin-bottom: 16px;" />
+                <ui:Label text="Catatan" class="text-caption"
+                    style="color: #737373; font-size: 20px;" />
+                <ui:Label name="label-catatan-foto" text="-" class="text-body"
+                    style="margin-top: 4px; margin-bottom: 16px;" />
             </ui:VisualElement>
 
 

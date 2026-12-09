@@ -9,10 +9,10 @@
             <ui:Label text="Tangkapan Layar" class="top-bar__title" />
         </ui:VisualElement>
 
-        <ui:ScrollView name="scroll-main" 
-                       vertical-scrollbar-visibility="Hidden"
-                       horizontal-scrollbar-visibility="Hidden"
-                       style="flex: 1; padding-left: 24px; padding-right: 24px; margin-bottom: 48px;">
+        <ui:ScrollView name="scroll-main"
+            vertical-scrollbar-visibility="Hidden"
+            horizontal-scrollbar-visibility="Hidden"
+            style="flex: 1; padding-left: 24px; padding-right: 24px; margin-bottom: 48px;">
 
             <!-- Preview screenshot -->
             <ui:VisualElement name="preview-screenshot"
@@ -35,36 +35,55 @@
                 style="margin-bottom: 12px;" />
 
             <ui:Label text="Nama Proyek"
-                      class="text-body"
-                      style="margin-bottom: 6px;" />
+                class="text-body"
+                style="margin-bottom: 6px;" />
 
             <ui:VisualElement name="proyek-dropdown-trigger"
-                              class="dropdown-trigger">
+                class="dropdown-trigger">
                 <ui:Label name="label-proyek-selected"
-                          text="Pilih atau buat proyek..."
-                          class="dropdown-trigger__text
+                    text="Pilih atau buat proyek..."
+                    class="dropdown-trigger__text
                                  dropdown-trigger__placeholder" />
                 <ui:Label name="label-arrow"
-                          text="∨"
-                          class="dropdown-trigger__arrow" />
+                    text="∨"
+                    class="dropdown-trigger__arrow" />
             </ui:VisualElement>
 
             <ui:VisualElement name="proyek-dropdown-list"
-                              class="dropdown-list"
-                              style="display: none;" />
+                class="dropdown-list"
+                style="display: none;" />
 
             <ui:VisualElement name="new-proyek-container"
-                              style="display: none; margin-top: 8px;">
+                style="display: none; margin-top: 8px;">
                 <ui:VisualElement class="search-bar"
-                                  style="margin-left: 0;
+                    style="margin-left: 0;
                                          margin-right: 0;
                                          margin-bottom: 0;">
                     <ui:TextField name="input-proyek-baru"
-                                  class="search-bar__input"
-                                  placeholder-text="Nama proyek baru..." />
+                        class="search-bar__input"
+                        placeholder-text="Nama proyek baru..." />
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <ui:Label text="Nama Foto"
+                class="text-body"
+                style="margin-top: 16px; margin-bottom: 6px;" />
+            <ui:VisualElement class="search-bar"
+                style="margin-left: 0; margin-right: 0; margin-bottom: 0;">
+                <ui:TextField name="input-nama"
+                    class="search-bar__input"
+                    placeholder-text="Nama foto..." />
+            </ui:VisualElement>
+
+            <ui:Label text="Catatan"
+                class="text-body"
+                style="margin-top: 16px; margin-bottom: 6px;" />
+            <ui:VisualElement class="search-bar"
+                style="margin-left: 0; margin-right: 0; margin-bottom: 16px;">
+                <ui:TextField name="input-catatan"
+                    class="search-bar__input"
+                    placeholder-text="Tambahkan catatan..." />
+            </ui:VisualElement>
         </ui:ScrollView>
 
         <!-- Bottom actions -->
@@ -72,6 +91,13 @@
             style="flex-direction: row;
                                  gap: 12px;
                                  flex-shrink: 0;">
+            <ui:VisualElement name="btn-simpan-galeri"
+                class="btn-ar"
+                style="flex: 1; margin-top: 0;">
+                <ui:Label text="Simpan ke Galeri"
+                    class="btn-ar__label"
+                    style="font-size: 22px;" />
+            </ui:VisualElement>
             <ui:VisualElement name="btn-simpan-proyek"
                 class="btn-ar"
                 style="flex: 1; margin-top: 0;">

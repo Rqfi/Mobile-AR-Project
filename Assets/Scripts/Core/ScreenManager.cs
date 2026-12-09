@@ -68,16 +68,27 @@ public class ScreenManager : MonoBehaviour
         if (clearHistory)
             _history.Clear();
         else if (_currentScreen != null)
-            _history.Push(GetCurrentScreenName());
+        {
+            string currentName = GetCurrentScreenName();
+            if (!string.IsNullOrEmpty(currentName) && currentName != screenName)
+                _history.Push(currentName);
+        }
 
         SwitchTo(_screens[screenName]);
     }
 
     public bool NavigateBack()
     {
-        if (_history.Count == 0) return false;
-        SwitchTo(_screens[_history.Pop()]);
-        return true;
+        while (_history.Count > 0)
+        {
+            string prevScreen = _history.Pop();
+            if (_screens.TryGetValue(prevScreen, out GameObject target) && target != null)
+            {
+                SwitchTo(target);
+                return true;
+            }
+        }
+        return false;
     }
 
     public bool CanGoBack() => _history.Count > 0;
