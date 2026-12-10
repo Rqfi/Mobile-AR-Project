@@ -93,14 +93,14 @@
                                  flex-shrink: 0;">
             <ui:VisualElement name="btn-simpan-galeri"
                 class="btn-ar"
-                style="flex: 1; margin-top: 0;">
+                style="flex: 1; margin-top: 0; margin-right: 16px">
                 <ui:Label text="Simpan ke Galeri"
                     class="btn-ar__label"
                     style="font-size: 22px;" />
             </ui:VisualElement>
             <ui:VisualElement name="btn-simpan-proyek"
                 class="btn-ar"
-                style="flex: 1; margin-top: 0;">
+                style="flex: 1; margin-top: 0; margin-left: 16px">
                 <ui:Label text="Simpan ke Proyek"
                     class="btn-ar__label"
                     style="font-size: 22px;" />

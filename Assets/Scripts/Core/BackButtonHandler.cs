@@ -66,6 +66,18 @@ public class BackButtonHandler : MonoBehaviour
         // ScreenManager mungkin belum ready jika scene baru saja dimuat
         if (ScreenManager.Instance == null) return;
 
+        if (ScreenManager.Instance.CurrentScreenName == "TangkapanLayar")
+        {
+            if (AppState.LastScreenshotTexture != null)
+            {
+                Destroy(AppState.LastScreenshotTexture);
+                AppState.LastScreenshotTexture = null;
+            }
+            AppState.LastScreenshotPath = null;
+            SceneManager.LoadScene("ARSession");
+            return;
+        }
+
         if (ScreenManager.Instance.CanGoBack())
         {
             ScreenManager.Instance.NavigateBack();

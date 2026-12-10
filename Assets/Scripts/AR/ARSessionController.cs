@@ -176,9 +176,6 @@ public class ARSessionController : MonoBehaviour
         byte[] pngData = screenshot.EncodeToPNG();
         File.WriteAllBytes(fullPath, pngData);
 
-        // Simpan juga ke galeri Android
-        SaveToGallery(pngData, filename);
-
         return fullPath;
     }
 

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UIElements;
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -10,7 +11,7 @@ public class TangkapanLayarScreen : MonoBehaviour
     private TextField _inputNamaBaru;
     private TextField _inputNama;
     private TextField _inputCatatan;
-
+    private ScrollView _scrollView;
     private VisualElement _dropdownTrigger;
     private VisualElement _dropdownList;
     private VisualElement _newProyekContainer;
@@ -33,6 +34,8 @@ public class TangkapanLayarScreen : MonoBehaviour
         _inputNamaBaru = _root.Q<TextField>("input-proyek-baru");
         _inputNama = _root.Q<TextField>("input-nama");
         _inputCatatan = _root.Q<TextField>("input-catatan");
+        _scrollView = _root.Q<ScrollView>("scroll-main");
+        SetupKeyboardAvoidance();
 
         _dropdownTrigger = _root.Q<VisualElement>("proyek-dropdown-trigger");
         _dropdownList = _root.Q<VisualElement>("proyek-dropdown-list");
@@ -52,6 +55,43 @@ public class TangkapanLayarScreen : MonoBehaviour
         ResetDropdown();
         LoadScreenshotPreview();
         LoadExistingProyek();
+    }
+
+    private void SetupKeyboardAvoidance()
+    {
+        if (_scrollView == null) return;
+
+        TextField[] fields = { _inputNamaBaru, _inputNama, _inputCatatan };
+        foreach (var field in fields)
+        {
+            if (field == null) continue;
+
+            field.RegisterCallback<FocusInEvent>(_ =>
+            {
+                float kbPadding = _root != null && _root.resolvedStyle.height > 0
+                    ? _root.resolvedStyle.height * 0.55f
+                    : 1200f;
+                _scrollView.contentContainer.style.paddingBottom = kbPadding;
+
+                _scrollView.schedule.Execute(() =>
+                {
+                    float fieldTop = field.worldBound.y - _scrollView.contentContainer.worldBound.y;
+                    _scrollView.scrollOffset = new Vector2(0f, Mathf.Max(0f, fieldTop - 120f));
+                }).StartingIn(150);
+            });
+
+            field.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                _scrollView.schedule.Execute(() =>
+                {
+                    bool anyFocused = (_inputNamaBaru?.focusController?.focusedElement == _inputNamaBaru)
+                                   || (_inputNama?.focusController?.focusedElement == _inputNama)
+                                   || (_inputCatatan?.focusController?.focusedElement == _inputCatatan);
+                    if (!anyFocused)
+                        _scrollView.contentContainer.style.paddingBottom = 0f;
+                }).StartingIn(100);
+            });
+        }
     }
 
     private void ResetDropdown()
@@ -202,12 +242,75 @@ public class TangkapanLayarScreen : MonoBehaviour
     private void OnClose()
     {
         ClearScreenshotState();
-        ScreenManager.Instance.ShowDashboard();
+        UnityEngine.SceneManagement.SceneManager.LoadScene("ARSession");
     }
 
     private void OnSimpanGaleri()
     {
-        ShowToast("Screenshot tersimpan di galeri");
+        string sourcePath = AppState.LastScreenshotPath;
+        if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
+        {
+            ShowToast("File screenshot tidak ditemukan");
+            return;
+        }
+
+        byte[] imageData = File.ReadAllBytes(sourcePath);
+        string filename = Path.GetFileName(sourcePath);
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+            using var version = new AndroidJavaClass("android.os.Build$VERSION");
+            int sdkInt = version.GetStatic<int>("SDK_INT");
+
+            if (sdkInt >= 29)
+            {
+                using var values = new AndroidJavaObject("android.content.ContentValues");
+                values.Call("put", "_display_name", filename);
+                values.Call("put", "mime_type", "image/png");
+                values.Call("put", "relative_path", "Pictures/MARProject");
+
+                using var resolver = activity.Call<AndroidJavaObject>("getContentResolver");
+                using var mediaStoreImages = new AndroidJavaClass("android.provider.MediaStore$Images$Media");
+                using var externalUri = mediaStoreImages.GetStatic<AndroidJavaObject>("EXTERNAL_CONTENT_URI");
+                using var imageUri = resolver.Call<AndroidJavaObject>("insert", externalUri, values);
+
+                if (imageUri != null)
+                {
+                    using var stream = resolver.Call<AndroidJavaObject>("openOutputStream", imageUri);
+                    stream.Call("write", imageData);
+                    stream.Call("flush");
+                    stream.Call("close");
+                }
+            }
+            else
+            {
+                using var env = new AndroidJavaClass("android.os.Environment");
+                using var picturesDir = env.CallStatic<AndroidJavaObject>("getExternalStoragePublicDirectory", "Pictures");
+                string targetDir = Path.Combine(picturesDir.Call<string>("getAbsolutePath"), "MARProject");
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+                string targetPath = Path.Combine(targetDir, filename);
+                File.WriteAllBytes(targetPath, imageData);
+
+                using var mediaScanner = new AndroidJavaClass("android.media.MediaScannerConnection");
+                mediaScanner.CallStatic("scanFile", activity, new string[] { targetPath }, null, null);
+            }
+
+            ShowToast("Screenshot tersimpan di galeri");
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Gallery] Gagal simpan ke galeri: {e.Message}");
+            ShowToast("Gagal menyimpan ke galeri");
+            return;
+        }
+#else
+        ShowToast("Screenshot tersimpan di galeri (Editor)");
+#endif
+
         ClearScreenshotState();
         ScreenManager.Instance.ShowDashboard();
     }

@@ -92,6 +92,7 @@ public class ScreenManager : MonoBehaviour
     }
 
     public bool CanGoBack() => _history.Count > 0;
+    public string CurrentScreenName => GetCurrentScreenName();
 
     public void OpenARSession()
     {
