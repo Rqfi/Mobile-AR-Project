@@ -665,12 +665,13 @@ public class ARSessionController : MonoBehaviour
         if (modelSize.y == 0) modelSize.y = 0.01f;
         if (modelSize.z == 0) modelSize.z = 0.01f;
 
-        float scaleX = targetWidth / modelSize.x;
-        float scaleY = targetHeight / modelSize.y;
-        float scaleZ = targetDepth / modelSize.z;
+        float finalScale = float.MaxValue;
+        if (targetWidth > 0f) finalScale = Mathf.Min(finalScale, targetWidth / modelSize.x);
+        if (targetHeight > 0f) finalScale = Mathf.Min(finalScale, targetHeight / modelSize.y);
+        if (targetDepth > 0f) finalScale = Mathf.Min(finalScale, targetDepth / modelSize.z);
 
-        // Pakai skala terkecil/proporsional jika model tidak kubus sempurna (menjaga rasio bentuk asli)
-        float finalScale = Mathf.Min(scaleX, Mathf.Min(scaleY, scaleZ));
+        if (finalScale == float.MaxValue || finalScale <= 0f)
+            finalScale = item.scale > 0f ? item.scale : 1f;
 
         // Atur skala
         glbContainer.transform.localScale = new Vector3(finalScale, finalScale, finalScale);

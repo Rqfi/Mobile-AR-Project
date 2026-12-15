@@ -13,25 +13,27 @@ Aplikasi AR yang memungkinkan pengguna melihat furnitur secara virtual di ruanga
 
 ## Fitur
 
-- **Katalog Furnitur** — Browse item furnitur dengan filter kategori (Meja, Kursi, Sofa, Lemari) dan pencarian
-- **AR Placement** — Tempatkan furnitur virtual di ruangan nyata menggunakan ARCore
-- **Screenshot** — Ambil tangkapan layar hasil AR dan simpan ke galeri
-- **Manajemen Proyek** — Kelompokkan screenshot ke dalam proyek dan simpan ke cloud via Firebase
+- **Katalog Furnitur** — Browse item furnitur dengan filter kategori dan pencarian, lengkap dengan pemuatan model 3D `.glb` dinamis dan cache lokal
+- **AR Placement** — Tempatkan furnitur virtual pada permukaan datar (`Flat`) maupun dinding (`Wall`) menggunakan ARCore, lengkap dengan kontrol geser, rotasi, lock, hapus, dan occlusion
+- **Screenshot** — Ambil tangkapan layar hasil AR, tambahkan nama dan catatan, lalu simpan ke Galeri Android (`Pictures/MARProject`) atau ke Proyek
+- **Manajemen Proyek** —Kelompokkan screenshot ke dalam proyek, ubah nama atau hapus proyek, dan simpan metadata ke cloud via Firebase
 
 ---
 
 ## Tech Stack
 
-
-| Komponen        | Teknologi                                 |
-| ----------------- | ------------------------------------------- |
-| Game Engine     | Unity 6000.3.19f1 LTS                     |
-| AR Framework    | AR Foundation 6.3.5 + ARCore XR Plugin    |
-| UI System       | UI Toolkit (UXML/USS) + uGUI (AR overlay) |
-| Database        | Firebase Cloud Firestore                  |
-| Authentication  | Firebase Anonymous Auth                   |
-| Target Platform | Android (min API 26 / Android 8.0)        |
-| Perangkat Uji   | Vivo V2550, Android 16 (API 36), ARM64    |
+| Komponen        | Teknologi                                                   |
+| --------------- | ----------------------------------------------------------- |
+| Game Engine     | Unity 6000.3.19f1 LTS                                       |
+| AR Framework    | AR Foundation 6.3.5 + ARCore XR Plugin                      |
+| XR Interaction | XR Interaction Toolkit 3.3.0 (`AR Starter Assets`)        |
+| 3D Model Loader | glTFast (`.glb` runtime loader + local cache)             |
+| Input System    | Unity Input System (`EnhancedTouchSupport` & `Pointer`) |
+| UI System       | UI Toolkit (UXML/USS) + uGUI (AR overlay)                   |
+| Database        | Firebase Cloud Firestore                                    |
+| Authentication  | Firebase Anonymous Auth                                     |
+| Target Platform | Android (min API 26 / Android 8.0)                          |
+| Perangkat Uji   | Vivo V2550, Android 16 (API 36), ARM64                      |
 
 ---
 
@@ -40,26 +42,29 @@ Aplikasi AR yang memungkinkan pengguna melihat furnitur secara virtual di ruanga
 ### Struktur Scene
 
 ```
-Main.unity
-└── Semua screen UI dikelola ScreenManager
-    ├── Dashboard      — Beranda & entrypoint
-    ├── Katalog        — Browse furnitur
-    ├── Detail Furnitur — Info produk & CTA ke AR
-    ├── Proyek         — Riwayat proyek
-    ├── Detail Proyek  — Galeri screenshot per proyek
-    └── Tangkapan Layar — Simpan & anotasi hasil AR
+Main.unity 
+	├── Semua screen UI dikelola ScreenManager (+ BackButtonHandler) 
+	├── Dashboard — Beranda & entrypoint 
+	├── Katalog — Browse & filter furnitur 
+	├── Detail Furnitur — Info produk, pratinjau 3D GLB, & CTA ke AR 
+	├── Proyek — Riwayat proyek 
+	├── Detail Proyek — Galeri screenshot per proyek, edit nama, & hapus proyek 
+	├── Detail Foto — Pratinjau foto, catatan, simpan ke galeri, & hapus foto 
+	└── Tangkapan Layar — Pratinjau hasil AR, anotasi, simpan ke galeri/proyek (tombol back kembali ke ARSession)
 
-ARSession.unity
-└── AR camera feed + UI overlay (uGUI Canvas)
-    ├── Plane detection visualization
-    ├── Placement reticle
-    ├── Furniture selector panel
-    └── Screenshot button
+ARSession.unity 
+	├── AR camera feed + UI overlay (uGUI Canvas) 
+	├── Plane detection (Horizontal & Vertical) + ARFloorVisualizer 
+	├── ObjectSpawner & ARInteractorSpawnTrigger (penempatan Flat & Wall) 
+	├── Dynamic GLB loader (glTFast + CacheManager + real-world scaling) 
+	├── Kontrol interaksi objek (geser sentuh/tombol, rotasi, lock, hapus) 
+	├── Toggle Occlusion (Environment Depth) & catalog drawer 
+	└── Screenshot capture
 ```
 
 ### Navigasi
 
-Stack-based navigation menggunakan `ScreenManager` dengan history stack.
+Stack-based navigation menggunakan `ScreenManager` dengan history stack dan `BackButtonHandler` untuk tombol Back Android.
 
 ```
 Dashboard → Katalog → Detail Furnitur → AR Session
@@ -100,9 +105,8 @@ Import file yang diperlukan:
 
 ## Known Issues & Limitations
 
-
 | Issue                               | Status      | Keterangan                                        |
-| ------------------------------------- | ------------- | --------------------------------------------------- |
+| ----------------------------------- | ----------- | ------------------------------------------------- |
 | Model 3D placeholder                | In Progress | Menunggu aset furnitur final                      |
 | Fitur Proyek tidak restore AR state | By Design   | Hanya menyimpan screenshot, bukan posisi furnitur |
 | Firebase cold start delay           | Known       | Firebase butuh ~2-3 detik inisialisasi            |

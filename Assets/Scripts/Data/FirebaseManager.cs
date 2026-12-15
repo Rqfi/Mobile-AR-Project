@@ -345,7 +345,7 @@ public class FirebaseManager : MonoBehaviour
                 {
                     string rawPlacementType = doc.GetValue<string>("placementType");
 
-                    item.placementType = rawPlacementType == "Wall"
+                    item.placementType = string.Equals(rawPlacementType?.Trim(), "Wall", StringComparison.OrdinalIgnoreCase)
                         ? PlacementType.Wall
                         : PlacementType.Flat;
                 }
