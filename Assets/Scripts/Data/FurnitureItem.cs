@@ -8,7 +8,6 @@ public class FurnitureItem
     public float width;
     public float depth;
     public float height;
-    public float scale;
     public string thumbnailUrl;
     public string modelUrl;
     public PlacementType placementType = PlacementType.Flat;

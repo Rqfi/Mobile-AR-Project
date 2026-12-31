@@ -357,7 +357,6 @@ public class FirebaseManager : MonoBehaviour
                 try { item.width = doc.GetValue<float>("width"); } catch { item.width = 0f; }
                 try { item.depth = doc.GetValue<float>("depth"); } catch { item.depth = 0f; }
                 try { item.height = doc.GetValue<float>("height"); } catch { item.height = 0f; }
-                try { item.scale = doc.GetValue<float>("scale"); } catch { item.scale = 1.0f; }
                 try { item.thumbnailUrl = doc.GetValue<string>("thumbnailUrl"); } catch { item.thumbnailUrl = ""; }
                 try { item.modelUrl = doc.GetValue<string>("modelUrl"); } catch { item.modelUrl = ""; }
                 result.Add(item);

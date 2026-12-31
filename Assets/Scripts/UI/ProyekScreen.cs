@@ -8,6 +8,8 @@ public class ProyekScreen : MonoBehaviour
     private VisualElement _root;
     private VisualElement _emptyState;
     private VisualElement _proyekList;
+    private TextField _searchInput;
+    private List<ProyekData> _allProyek = new List<ProyekData>();
 
     private void OnEnable()
     {
@@ -17,6 +19,9 @@ public class ProyekScreen : MonoBehaviour
 
         _emptyState = _root.Q<VisualElement>("empty-state");
         _proyekList = _root.Q<VisualElement>("proyek-list");
+        _searchInput = _root.Q<TextField>("search-input");
+        _searchInput?.SetValueWithoutNotify("");
+        _searchInput?.RegisterValueChangedCallback(_ => ApplySearchFilter());
 
         _root.Q<Label>("btn-back")
              ?.RegisterCallback<ClickEvent>(_ =>
@@ -38,8 +43,8 @@ public class ProyekScreen : MonoBehaviour
 
         try
         {
-            var proyekList = await FirebaseManager.Instance.GetAllProyekAsync();
-            RenderProyek(proyekList);
+            _allProyek = await FirebaseManager.Instance.GetAllProyekAsync() ?? new List<ProyekData>();
+            ApplySearchFilter();
         }
         catch (Exception e)
         {
@@ -50,6 +55,30 @@ public class ProyekScreen : MonoBehaviour
         {
             ShowLoading(false);
         }
+    }
+
+    private void ApplySearchFilter()
+    {
+        string keyword = _searchInput?.value?.Trim() ?? "";
+
+        if (string.IsNullOrEmpty(keyword))
+        {
+            RenderProyek(_allProyek);
+            return;
+        }
+
+        var filtered = _allProyek.FindAll(p =>
+            !string.IsNullOrEmpty(p.nama) &&
+            p.nama.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0);
+
+        if (filtered.Count == 0 && _allProyek.Count > 0)
+        {
+            _proyekList?.Clear();
+            ShowEmptyState("Proyek tidak ditemukan");
+            return;
+        }
+
+        RenderProyek(filtered);
     }
 
     private void RenderProyek(List<ProyekData> list)

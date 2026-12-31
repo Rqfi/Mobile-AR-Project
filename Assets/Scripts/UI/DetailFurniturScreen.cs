@@ -163,8 +163,7 @@ public class DetailFurniturScreen : MonoBehaviour
 
                 _spawnedModel.transform.localRotation = Quaternion.Euler(0f, 210f, 0f);
 
-                float finalScale = item.scale > 0 ? item.scale : 1f;
-                _spawnedModel.transform.localScale = Vector3.one * finalScale;
+                _spawnedModel.transform.localScale = Vector3.one;
 
                 await Task.Delay(50);
                 await FitModelToViewerAsync(_spawnedModel);

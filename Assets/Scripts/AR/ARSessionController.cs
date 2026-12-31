@@ -550,8 +550,8 @@ public class ARSessionController : MonoBehaviour
                     }
                 }
 
-                // 4. Sesuaikan skala berdasarkan item.scale dari database
-                await ScaleModelToRealWorldSizeAsync(glbContainer, item);
+                glbContainer.transform.localScale = Vector3.one;
+                await Task.Yield();
 
                 // Buat BoxCollider dinamis berdasarkan ukuran model asli untuk interaktivitas
                 AddBoxColliderToModel(spawnedObject, glbContainer);
@@ -581,102 +581,6 @@ public class ARSessionController : MonoBehaviour
             HideARLoadingStatus();
             Debug.LogError($"[ARSession] Error loading GLB in AR: {e.Message}");
         }
-    }
-
-    private async Task ScaleModelToRealWorldSizeAsync(GameObject glbContainer, FurnitureItem item)
-    {
-        Bounds bounds = default;
-        bool hasBounds = false;
-        int rendererCount = 0;
-
-        for (int attempt = 0; attempt < 20; attempt++)
-        {
-            await Task.Delay(100);
-            if (glbContainer == null) return;
-
-            Transform parentTransform = glbContainer.transform.parent;
-            Quaternion originalRotation = parentTransform != null ? parentTransform.rotation : Quaternion.identity;
-            if (parentTransform != null)
-                parentTransform.rotation = Quaternion.identity;
-
-            var renderers = glbContainer.GetComponentsInChildren<Renderer>();
-            rendererCount = renderers.Length;
-            hasBounds = false;
-
-            // FIX: Paksa kalkulasi ulang bounds mesh. 
-            // Beberapa model GLB (terutama yang diekspor dari Blender tanpa setelan yang tepat) 
-            // tidak memiliki metadata bounds, membuat bounds.size bernilai (0,0,0) meskipun objeknya terlihat.
-            var meshFilters = glbContainer.GetComponentsInChildren<MeshFilter>();
-            foreach (var mf in meshFilters)
-            {
-                if (mf.sharedMesh != null) mf.sharedMesh.RecalculateBounds();
-            }
-
-            var skinnedMeshes = glbContainer.GetComponentsInChildren<SkinnedMeshRenderer>();
-            foreach (var smr in skinnedMeshes)
-            {
-                if (smr.sharedMesh != null)
-                {
-                    smr.sharedMesh.RecalculateBounds();
-                    smr.localBounds = smr.sharedMesh.bounds;
-                }
-            }
-
-            foreach (var r in renderers)
-            {
-                if (r.bounds.size == Vector3.zero) continue;
-
-                if (!hasBounds)
-                {
-                    bounds = r.bounds;
-                    hasBounds = true;
-                }
-                else
-                {
-                    bounds.Encapsulate(r.bounds);
-                }
-            }
-
-            if (parentTransform != null)
-                parentTransform.rotation = originalRotation;
-
-            if (hasBounds && bounds.size != Vector3.zero)
-            {
-                break;
-            }
-        }
-
-        if (!hasBounds || bounds.size == Vector3.zero)
-        {
-            Debug.LogWarning($"[ARSession] GAGAL BACA UKURAN. Renderer ditemukan: {rendererCount}. Objek mungkin rusak/kosong.");
-
-            float fallback = item.scale > 0 ? item.scale : 1f;
-            glbContainer.transform.localScale = Vector3.one * fallback;
-            return;
-        }
-
-        Vector3 modelSize = bounds.size;
-        float targetWidth = item.width / 100f;
-        float targetHeight = item.height / 100f;
-        float targetDepth = item.depth / 100f;
-
-        // Amankan dari pembagian nol
-        if (modelSize.x == 0) modelSize.x = 0.01f;
-        if (modelSize.y == 0) modelSize.y = 0.01f;
-        if (modelSize.z == 0) modelSize.z = 0.01f;
-
-        float finalScale = float.MaxValue;
-        if (targetWidth > 0f) finalScale = Mathf.Min(finalScale, targetWidth / modelSize.x);
-        if (targetHeight > 0f) finalScale = Mathf.Min(finalScale, targetHeight / modelSize.y);
-        if (targetDepth > 0f) finalScale = Mathf.Min(finalScale, targetDepth / modelSize.z);
-
-        if (finalScale == float.MaxValue || finalScale <= 0f)
-            finalScale = item.scale > 0f ? item.scale : 1f;
-
-        // Atur skala
-        glbContainer.transform.localScale = new Vector3(finalScale, finalScale, finalScale);
-
-        Debug.Log($"[ARSession] Sukses set skala. Asli: {modelSize:F2}, Target: {targetWidth:F2}x{targetHeight:F2}x{targetDepth:F2}, Skala final: {finalScale:F3}");
     }
 
     private void DeleteSelectedObject()
